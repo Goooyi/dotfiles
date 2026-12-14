@@ -22,7 +22,10 @@ set shiftwidth=4
 set splitright
 
 " add arcfile support
-au BufRead,BufNewFile *.arc set filetype=arc
+augroup ArcFiles
+  autocmd!
+  autocmd BufRead,BufNewFile *.arc setfiletype arc
+augroup END
 
 " make subshell way more obvious
 let $DGREY="\e[0;36m"
@@ -146,24 +149,45 @@ function! s:ProjectFiles() abort
         \ 'project-files', fzf#vim#with_preview(l:spec), 0))
 endfunction
 
-command! ProjectFiles call <SID>ProjectFiles()
-nnoremap <silent> <leader>p :ProjectFiles<CR>
-nnoremap <silent> <leader>P :Commands<CR>
-nnoremap <silent> <leader>F :RG<CR>
+" Native completion and terminal work on machines without any plugins.
+set wildmenu
+nnoremap <leader>p :edit **/
+nnoremap <leader>P :command<CR>
+nnoremap <leader>F :vimgrep /
+if has('terminal')
+  nnoremap <silent> <leader>t :terminal<CR>
+endif
 
-" Ctrl-` is encoded as Ctrl-@ by traditional terminals. Space-t remains the
-" portable fallback for terminals or remote environments that encode it elsewise.
-nnoremap <silent> <leader>t :FloatermToggle<CR>
-tnoremap <silent> <leader>t <C-\><C-n>:FloatermToggle<CR>
-nnoremap <silent> <C-@> :FloatermToggle<CR>
-inoremap <silent> <C-@> <C-o>:FloatermToggle<CR>
-tnoremap <silent> <C-@> <C-\><C-n>:FloatermToggle<CR>
+" Packages in pack/*/start load after vimrc. Only use their commands if present.
+function! s:PluginKeys() abort
+  if exists(':Files') == 2 && executable('fzf')
+    command! ProjectFiles call <SID>ProjectFiles()
+    nnoremap <silent> <leader>p :ProjectFiles<CR>
+    nnoremap <silent> <leader>P :Commands<CR>
+    if executable('rg') && exists(':RG') == 2
+      nnoremap <silent> <leader>F :RG<CR>
+    endif
+  endif
+  if exists(':FloatermToggle') == 2
+    nnoremap <silent> <leader>t :FloatermToggle<CR>
+    tnoremap <silent> <leader>t <C-\><C-n>:FloatermToggle<CR>
+    nnoremap <silent> <C-@> :FloatermToggle<CR>
+    inoremap <silent> <C-@> <C-o>:FloatermToggle<CR>
+    tnoremap <silent> <C-@> <C-\><C-n>:FloatermToggle<CR>
+  endif
+endfunction
+augroup OptionalKeys
+  autocmd!
+  autocmd VimEnter * call <SID>PluginKeys()
+augroup END
 
 " no need to fold things in markdown all the time
 let g:vim_markdown_folding_disabled = 1
 
 " use system clipboard by default
-set clipboard=unnamed
+if has('clipboard')
+  set clipboard=unnamed
+endif
 
 " function to send the yanked text via OSC 52
 function! Osc52Yank()
@@ -179,6 +203,9 @@ function! Osc52Yank()
 
     " strip ALL newlines (GNU base64 wraps at 76 cols)
     let b64 = substitute(system('base64', text), '\n', '', 'g')
+    if v:shell_error
+        return
+    endif
     let seq = "\e]52;c;" . b64 . "\x07"
 
     " wrap in tmux passthrough if inside tmux (needs: set -g allow-passthrough on)
@@ -193,8 +220,14 @@ function! Osc52Yank()
     endif
 endfunction
 
-" auto-trigger the function after every yank
+" Avoid writing to /dev/tty in headless sessions and minimal images.
 augroup Osc52Yank
     autocmd!
-    autocmd TextYankPost * call Osc52Yank()
+    if exists('##TextYankPost') && has('ttyout') && executable('base64')
+        autocmd TextYankPost * call Osc52Yank()
+    endif
 augroup END
+
+if filereadable(expand('~/.vimrc.local'))
+  source ~/.vimrc.local
+endif

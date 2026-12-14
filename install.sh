@@ -1,102 +1,97 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/bin/sh
+# Local, offline installation. The checkout must stay in place after linking.
+set -eu
+: "${HOME:?Set HOME to a writable directory}"
+repo=$(CDPATH='' cd -P "$(dirname "$0")" && pwd)
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+code=$repo/agents/CodeAgent
+dry=0 backup='' conflicts=0
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TARGET_HOME="${HOME}"
-STAMP="$(date +%Y%m%d%H%M%S)"
-DOTFILES_SKIP_ZSH="${DOTFILES_SKIP_ZSH:-0}"
-
-mkdir -p "${TARGET_HOME}/.config"
-mkdir -p "${TARGET_HOME}/.local/bin"
-
-install_starship() {
-  local bin_dir="$1"
-  local os="" arch="" target="" tmp_dir=""
-
-  case "$(uname -s)" in
-    Linux) os="unknown-linux-gnu" ;;
-    Darwin) os="apple-darwin" ;;
-    *)
-      echo "warning: unsupported OS for starship install: $(uname -s)" >&2
-      return 1
-      ;;
+usage() {
+  echo 'Usage: ./install.sh [--dry-run] [--backup] [component ...]'
+  echo 'Components: core (default: zsh git vim), zsh, git, vim, codex, claude'
+}
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    --dry-run) dry=1 ;;
+    --backup) backup=.pre-dotfiles-$(date -u +%Y%m%dT%H%M%SZ)-$$ ;;
+    -h|--help) usage; exit 0 ;;
+    *) break ;;
   esac
+  shift
+done
+[ "$#" -gt 0 ] || set -- core
 
-  case "$(uname -m)" in
-    x86_64|amd64) arch="x86_64" ;;
-    arm64|aarch64) arch="aarch64" ;;
-    *)
-      echo "warning: unsupported architecture for starship install: $(uname -m)" >&2
-      return 1
-      ;;
-  esac
-
-  target="${arch}-${os}"
-  tmp_dir="$(mktemp -d)"
-  curl -fsSL "https://github.com/starship/starship/releases/latest/download/starship-${target}.tar.gz" -o "${tmp_dir}/starship.tgz"
-  tar -xzf "${tmp_dir}/starship.tgz" -C "${tmp_dir}"
-  install -m 755 "${tmp_dir}/starship" "${bin_dir}/starship"
-  rm -rf "${tmp_dir}"
-}
-
-ensure_repo() {
-  local url="$1"
-  local dir="$2"
-
-  mkdir -p "$(dirname "${dir}")"
-
-  if [[ -d "${dir}/.git" ]]; then
-    git -C "${dir}" pull --ff-only
-  else
-    git clone --depth=1 "${url}" "${dir}"
-  fi
-}
-
-ensure_vim_sensible() {
-  ensure_repo "https://github.com/tpope/vim-sensible.git" "${TARGET_HOME}/.vim/pack/yigao/start/vim-sensible"
-  ensure_repo "https://github.com/tpope/vim-sensible.git" "${TARGET_HOME}/.local/share/nvim/site/pack/yigao/start/vim-sensible"
-}
-
-link_file() {
-  local src="$1"
-  local dst="$2"
-  local current_target=""
-
-  mkdir -p "$(dirname "${dst}")"
-  if [[ -L "${dst}" ]]; then
-    current_target="$(readlink "${dst}")"
-    if [[ "${current_target}" == "${src}" ]]; then
-      echo "Already linked: ${dst} -> ${src}"
+deploy() {
+  src=$1 dst=$2 mode=${3:-link}
+  case $dst in /*) ;; *) echo "Expected absolute path: $dst" >&2; exit 1 ;; esac
+  [ -e "$src" ] || { echo "Missing source: $src" >&2; exit 1; }
+  if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then return 0; fi
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    # Keep local Git settings, including edits made by git config --global.
+    if [ "$mode" = seed ] && [ -f "$dst" ]; then
+      if [ "$src" = "$repo/git/ignore" ] || grep -Eq '^[[:space:]]*path[[:space:]]*=[[:space:]]*\./dotfiles$' "$dst"; then
+        return 0
+      fi
+    fi
+    if [ -z "$backup" ] || { [ ! -f "$dst" ] && [ ! -L "$dst" ]; } ||
+       [ -e "$dst$backup" ] || [ -L "$dst$backup" ]; then
+      echo "Conflict: $dst" >&2
+      conflicts=1
       return 0
     fi
+    if [ "$phase" = plan ]; then
+      printf 'backup %s -> %s\n' "$dst" "$dst$backup"
+    else
+      mv "$dst" "$dst$backup"
+    fi
   fi
-
-  if [[ -e "${dst}" || -L "${dst}" ]]; then
-    mv "${dst}" "${dst}.pre-dotfiles-${STAMP}"
-    echo "Backed up ${dst} -> ${dst}.pre-dotfiles-${STAMP}"
+  if [ "$phase" = plan ]; then
+    printf '%s %s <- %s\n' "$mode" "$dst" "${src#"$repo"/}"
+    return 0
   fi
-
-  ln -s "${src}" "${dst}"
-  echo "Linked ${dst} -> ${src}"
+  mkdir -p "${dst%/*}"
+  if [ "$mode" = seed ]; then cp "$src" "$dst"; else ln -s "$src" "$dst"; fi
 }
 
-if [[ "${DOTFILES_SKIP_ZSH}" != "1" ]]; then
-  ensure_repo "https://github.com/ohmyzsh/ohmyzsh.git" "${TARGET_HOME}/.oh-my-zsh"
-  ensure_repo "https://github.com/zsh-users/zsh-autosuggestions.git" "${TARGET_HOME}/.oh-my-zsh/custom/plugins/zsh-autosuggestions"
-  ensure_repo "https://github.com/zsh-users/zsh-syntax-highlighting.git" "${TARGET_HOME}/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting"
-fi
-ensure_vim_sensible
+skills() {
+  for skill in "$code"/skills/*; do
+    [ -f "$skill/SKILL.md" ] || continue
+    deploy "$skill" "$1/${skill##*/}"
+  done
+}
 
-if ! command -v starship >/dev/null 2>&1; then
-  install_starship "${TARGET_HOME}/.local/bin"
-fi
+files() {
+  for group do
+    case $group in
+      core) files zsh git vim ;;
+      zsh)
+        [ "${DOTFILES_SKIP_ZSH:-0}" != 1 ] || continue
+        deploy "$repo/zsh/prompt.zsh" "$config/zsh/prompt.zsh"
+        deploy "$repo/zsh/.zshrc" "${ZDOTDIR:-$HOME}/.zshrc" ;;
+      git)
+        deploy "$repo/git/config" "$config/git/dotfiles"
+        deploy "$repo/git/include" "$config/git/config" seed
+        deploy "$repo/git/ignore" "$config/git/ignore" seed ;;
+      vim) deploy "$repo/vim/.vimrc" "$HOME/.vimrc" ;;
+      codex)
+        deploy "$code/AGENTS.md" "${CODEX_HOME:-$HOME/.codex}/AGENTS.md"
+        skills "$HOME/.agents/skills" ;;
+      claude)
+        deploy "$code/CLAUDE.md" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md"
+        skills "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" ;;
+      *) echo "Unknown component: $group" >&2; usage >&2; exit 2 ;;
+    esac
+  done
+}
 
-if [[ "${DOTFILES_SKIP_ZSH}" != "1" ]]; then
-  link_file "${REPO_ROOT}/zsh/.zshrc" "${TARGET_HOME}/.zshrc"
+# Check the entire selection before touching a user's existing files.
+phase=plan
+files "$@"
+if [ "$conflicts" -ne 0 ]; then
+  echo 'No changes. Move conflicts aside or use --backup for files and symlinks.' >&2
+  exit 1
 fi
-link_file "${REPO_ROOT}/tmux/.tmux.conf" "${TARGET_HOME}/.tmux.conf"
-link_file "${REPO_ROOT}/starship/starship.toml" "${TARGET_HOME}/.config/starship.toml"
-link_file "${REPO_ROOT}/vim/.vimrc" "${TARGET_HOME}/.vimrc"
-link_file "${REPO_ROOT}/vim/init.vim" "${TARGET_HOME}/.config/nvim/init.vim"
-
-echo "Installed dotfiles from ${REPO_ROOT}"
+[ "$dry" -eq 0 ] || exit 0
+phase=apply
+files "$@"

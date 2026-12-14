@@ -1,0 +1,26 @@
+name: Dotfiles
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zsh vim shellcheck
+          shellcheck install.sh tests/smoke.sh
+      - if: runner.os == 'macOS'
+        run: brew bundle list --file=Brewfile --all
+      - run: |
+          command -v git zsh vim
+          sh tests/smoke.sh

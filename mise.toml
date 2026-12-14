@@ -1,0 +1,12 @@
+# Keep one install path for workstations and minimal Linux guests.
+[tasks.bootstrap]
+description = "Link core dotfiles (or pass component names)"
+run = "./install.sh"
+
+[tasks.plan]
+description = "Preview dotfiles without changing them"
+run = "./install.sh --dry-run"
+
+[tasks.test]
+description = "Check the installer and available tools in an isolated home"
+run = "sh tests/smoke.sh"

@@ -1,0 +1,5 @@
+# Git reads ~/.gitconfig after this file. Keep identity and credentials there.
+[init]
+	defaultBranch = main
+[core]
+	quotePath = false
