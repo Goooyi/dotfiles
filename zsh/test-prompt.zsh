@@ -3,7 +3,7 @@
 emulate -R zsh
 setopt err_exit extendedglob
 export UFO_TEST=1 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
-unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS ZMX_SESSION
+unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS ZMX_SESSION UFO_ICON
 export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.invalid
 source ${0:A:h}/prompt.zsh
@@ -21,23 +21,30 @@ check() {
 }
 # Re-expand the SAME prompt, as Zsh does on resize. Don't run precmd or Git.
 check_widths() {
-  local row cells width
+  local row cells width icon=${2:-🛸}
   for width in 80 44 104 28 85; do
     COLUMNS=$width
     row=${(%%)PROMPT}
     row=${${(f)row}[1]}
     row=${row//$'\e'\[[0-9\;]#m/}
-    cells=${row/🛸/XX}
+    cells=${row/$icon/XX}
     (( ${(m)#cells} == width )) || fail "width $width: $row"
-    [[ $row == '╭🛸 '*'─'*"${1-}" ]] || fail "layout $width: $row"
+    [[ $row == "╭$icon "*'─'*"${1-}" ]] || fail "layout $width: $row"
   done
   COLUMNS=80
 }
 psvar[1]='unrelated'
 [[ ${(M)#precmd_functions:#_ufo_draw} == 1 ]] || fail 'duplicate precmd'
 [[ ${(M)#preexec_functions:#_ufo_begin} == 1 ]] || fail 'duplicate preexec'
+COLUMNS=0
+_ufo_draw
+(( COLUMNS > 0 )) || { print -u2 'FAIL: zero-width prompt'; exit 1; }
 check '╰─ '
 check_widths
+UFO_ICON=🪁
+check '╭🪁 '
+check_widths '' 🪁
+unset UFO_ICON
 false || _ufo_draw
 [[ $PROMPT == *'%F{red}'* ]] || fail 'exit status'
 _ufo_started=$((EPOCHREALTIME-60.1)); check '1m0s'
@@ -45,13 +52,14 @@ check_widths 'took 1m0s '
 check '╰─ '
 [[ $PROMPT != *'took '* ]] || fail 'stale duration'
 # A plugin can enable these after the prompt was already assembled.
+UFO_ICON='$(touch INJECTED)'
 ZMX_SESSION='dev%F{red}$(touch INJECTED)!'
 _ufo_draw
 setopt prompt_subst prompt_bang
 [[ ${(%%)PROMPT} == *"$ZMX_SESSION"* ]] || fail 'session not literal'
 print -rP -- "$PROMPT" >/dev/null
 [[ ! -e INJECTED ]] || fail 'prompt injection'
-unset ZMX_SESSION
+unset ZMX_SESSION UFO_ICON
 mkdir -p '100%/line'$'\n''break'; cd '100%/line'$'\n''break'
 check '100%/line'
 [[ ${(%%)PROMPT} != *$'line\nbreak'* ]] || fail 'raw control character'

@@ -1,4 +1,4 @@
-# Native Zsh prompt. Preview in zsh -f, not alongside Starship.
+# Native Zsh prompt. Set UFO_ICON=🪁 for the kite instead of the saucer.
 [[ -o interactive || -n ${UFO_TEST-} ]] || return 0
 autoload -Uz add-zsh-hook
 zmodload zsh/datetime || return 1
@@ -70,9 +70,13 @@ _ufo_draw() {
   fi
   (( rc )) && arrow='%B%F{red}%f%b'
 
+  # Zsh 5.9 can spin expanding a negative-width truncation before the PTY reports its size.
+  (( COLUMNS > 0 )) || COLUMNS=80
   # Negative widths reserve cells at the right margin on every Zsh redraw.
-  # Clip the header from the left, then the rule from the right. The UFO is two cells.
-  PROMPT=$'\n'"╭%{🛸%2G%} %-$((keep+1))<…<${header}"
+  # macOS Zsh escapes some emoji in %v. Only interpolate known two-cell literals.
+  local icon=🛸
+  [[ ${UFO_ICON-} == 🪁 ]] && icon=🪁
+  PROMPT=$'\n'"╭%{${icon}%2G%} %-$((keep+1))<…<${header}"
   PROMPT+="%-${keep}>>${(l:512::─:)}%-0<…<${tail}%<<"$'\n'"╰─${arrow} "
 }
 

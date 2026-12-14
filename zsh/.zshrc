@@ -31,10 +31,8 @@ if [[ $TERM != dumb ]]; then
   bindkey '^[[A' history-beginning-search-backward
   bindkey '^[[B' history-beginning-search-forward
   if (( $+commands[mise] )); then eval "$(mise activate zsh)"; fi
-  if (( $+commands[starship] )); then
-    eval "$(starship init zsh)"
   # Minimal guests often start in the C locale, where each UTF-8 byte is a character.
-  elif [[ ${#:-🛸} == 1 && -r ${XDG_CONFIG_HOME:-$HOME/.config}/zsh/prompt.zsh ]]; then
+  if [[ ${#:-🛸} == 1 && -r ${XDG_CONFIG_HOME:-$HOME/.config}/zsh/prompt.zsh ]]; then
     source "${XDG_CONFIG_HOME:-$HOME/.config}/zsh/prompt.zsh"
   else
     PROMPT='%~ %# '

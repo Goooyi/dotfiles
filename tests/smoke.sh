@@ -86,12 +86,16 @@ fi
 if command -v zsh >/dev/null; then
   case $(uname -s) in Darwin) LC_ALL=en_US.UTF-8 ;; *) LC_ALL=C.UTF-8 ;; esac
   export LC_ALL
-  TERM=xterm-256color zsh -ic '
-    if (( $+commands[starship] )); then
-      (( $+functions[prompt_starship_precmd] && ! $+functions[_ufo_draw] ))
-    else
-      (( $+functions[_ufo_draw] ))
-    fi' || fail 'interactive prompt not loaded'
+  # A still-installed Starship must not take over new shells.
+  mkdir -p .local/bin
+  printf '#!/bin/sh\ntouch starship-called\n' > .local/bin/starship
+  chmod +x .local/bin/starship
+  TERM=xterm-256color ZMX_SESSION=demo zsh -ic '
+    (( $+functions[_ufo_draw] && ! $+functions[prompt_starship_precmd] )) || exit 1
+    _ufo_draw
+    (( COLUMNS > 0 )) || exit 1
+    [[ ${(%%)PROMPT} == *" demo "* ]]' || fail 'native ZMX prompt not loaded'
+  [ ! -e starship-called ] || fail 'started Starship'
   TERM=dumb zsh -ic '(( ! $+functions[_ufo_draw] ))' || fail 'rich prompt on dumb terminal'
   if command -v git >/dev/null; then zsh -f "$repo/zsh/test-prompt.zsh"; fi
 fi
