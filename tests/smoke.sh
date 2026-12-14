@@ -2,6 +2,7 @@
 # End-to-end checks in disposable homes. Also runs on a bare BusyBox guest.
 set -eu
 repo=$(CDPATH='' cd -P "$(dirname "$0")/.." && pwd)
+sh "$repo/tests/bootstrap.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 unset CDPATH ZDOTDIR DOTFILES_SKIP_ZSH CODEX_HOME CLAUDE_CONFIG_DIR GIT_CONFIG_GLOBAL GIT_DIR GIT_WORK_TREE VIMINIT
