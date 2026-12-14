@@ -1,98 +1,116 @@
 # dotfiles
 
-Zsh, Git and Vim for macOS and Linux, with optional Zed and agent profiles.
-The installer configures tools you already have. It needs no sudo, Homebrew or mise.
+[![macOS and Linux tests](https://github.com/Goooyi/dotfiles/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Goooyi/dotfiles/actions/workflows/check.yml)
 
-## Install
+Modular configuration for Zsh, Git, Vim, Zed, Codex and Claude Code on macOS and Linux.
+Use the full shell setup on a workstation or install just the agent profiles in a container or VM.
+The installer runs as your user and doesn't install packages or change your login shell.
+
+## Quick start
+
+Install the default components (`zsh`, `git`, `vim`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Goooyi/dotfiles/main/bootstrap.sh | sh
 ```
 
-This installs `core` (`zsh git vim`). The bootstrap clones into `~/dotfiles`
-with Git or downloads a snapshot with `curl` and `tar`. Keep that directory:
-most settings are symlinks. Reruns use the local copy without updating it.
-
-From an existing checkout, `install.sh` works offline:
+To review the files and preview changes first:
 
 ```sh
+git clone https://github.com/Goooyi/dotfiles.git ~/dotfiles
 cd ~/dotfiles
-./install.sh --dry-run          # preview core without changing any files
-./install.sh git vim            # select only these components
-./install.sh core zed           # include Zed on a workstation
+./install.sh --dry-run
 ```
 
-Conflicts stop the install. Preview `./install.sh --dry-run --backup` before
-using `./install.sh --backup`. Replaced files and symlinks are saved beside
-the originals as `*.pre-dotfiles-<timestamp>-<pid>`. Real directories stay put.
+The [bootstrap script](bootstrap.sh) uses Git when available and falls back to a tarball
+with `curl` and `tar`. It reuses an existing checkout without updating it. Keep `~/dotfiles`
+in place because most installed files are symlinks.
 
-## Agent instructions and skills
+## Components
 
-**The profile selects what to install. The clients select where it goes.**
-For a fresh machine or VM, use either command without installing `core`:
-
-```sh
-# CodeAgent (default) for both Codex and Claude Code
-curl -fsSL https://raw.githubusercontent.com/Goooyi/dotfiles/main/bootstrap.sh | sh -s -- codex claude
-
-# ProductDesignAgent for Claude Code only
-curl -fsSL https://raw.githubusercontent.com/Goooyi/dotfiles/main/bootstrap.sh | sh -s -- --profile ProductDesignAgent claude
+```text
+./install.sh [--dry-run] [--backup] [--profile NAME] [component ...]
 ```
 
-`sh -s --` passes the remaining arguments to `install.sh`. From `~/dotfiles`,
-`./install.sh codex` sets up CodeAgent for Codex alone. Alternatively, preview
-and install the design profile for both clients:
+The [installer](install.sh) works offline from the checkout. `./install.sh git vim` installs
+only Git and Vim settings. `./install.sh core zed` adds Zed to the default set.
 
-```sh
-./install.sh --dry-run --profile ProductDesignAgent codex claude
-./install.sh --profile ProductDesignAgent codex claude
-```
+| Component | What it configures |
+| --- | --- |
+| `core` | Shorthand for `zsh git vim`. The default when no components are specified. |
+| [`zsh`](zsh/) | Shell history, completion and a native prompt with Git status and command duration. |
+| [`git`](git/) | Shared Git defaults via an include, plus an initial global ignore file. Leaves `~/.gitconfig` intact. |
+| [`vim`](vim/.vimrc) | Editing, navigation, file browsing and terminal clipboard integration. |
+| [`zed`](zed/) | Copies missing settings and keybindings so editor-written changes stay outside the checkout. |
+| [`codex` and `claude`](#agent-profiles-and-skills) | Global instructions and individual skill directories for the selected clients. |
 
-| Client | Global instructions | Skill links |
+### Existing configurations
+
+By default, a conflicting path stops installation before any files are changed.
+Use `./install.sh --dry-run --backup git vim` to preview replacements, then omit
+`--dry-run` to apply them. Backups are saved alongside the originals as
+`*.pre-dotfiles-<timestamp>-<pid>`. The installer never moves real directories.
+
+If you already have `~/.config/git/config`, you can merge [the include](git/include)
+into it instead of replacing it. Zsh and Vim load optional overrides from
+`~/.zshrc.local` and `~/.vimrc.local`.
+
+## Agent profiles and skills
+
+A **profile** supplies instructions and skills. A **client** determines where they are linked.
+Choose one or both clients without installing any shell or editor configuration.
+
+| Client | Global instructions | Personal skills |
 | --- | --- | --- |
-| [Codex](https://developers.openai.com/codex/skills/) | `~/.codex/AGENTS.md` | `~/.agents/skills/<name>/` |
-| [Claude Code](https://code.claude.com/docs/en/skills) | `~/.claude/CLAUDE.md` | `~/.claude/skills/<name>/` |
+| [`codex`](https://developers.openai.com/codex/skills/) | `~/.codex/AGENTS.md` | `~/.agents/skills/<name>/` |
+| [`claude`](https://code.claude.com/docs/en/skills) | `~/.claude/CLAUDE.md` | `~/.claude/skills/<name>/` |
 
-`CODEX_HOME` changes the Codex instructions directory, not `~/.agents/skills`.
-`CLAUDE_CONFIG_DIR` changes both Claude paths. Neither client is installed by this script.
+`CODEX_HOME` overrides the Codex instructions directory, but not its skills path.
+`CLAUDE_CONFIG_DIR` overrides both Claude Code paths.
 
-[CodeAgent](agents/CodeAgent/) currently provides coding instructions only.
-[ProductDesignAgent](agents/ProductDesignAgent/) also includes the
+[CodeAgent](agents/CodeAgent/) is the default profile and currently contains instructions only.
+Install it for both clients on a fresh machine:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Goooyi/dotfiles/main/bootstrap.sh | sh -s -- codex claude
+```
+
+[ProductDesignAgent](agents/ProductDesignAgent/) includes the
 [product-design-review](agents/ProductDesignAgent/skills/product-design-review/SKILL.md) skill.
+Install it for Claude Code only from the checkout:
 
-### Add a skill
+```sh
+./install.sh --profile ProductDesignAgent claude
+```
 
-Create `agents/CodeAgent/skills/review-api/SKILL.md`, for example:
+For remote installs, pass the same options after `sh -s --`. Each client has one global
+instructions file. When switching profiles, use `--dry-run --backup` to review the replacement.
+Switching does **not** remove previously installed skills.
+
+### Add a skill or profile
+
+Create `agents/<Profile>/skills/<name>/SKILL.md`. For example, save the following as
+`agents/CodeAgent/skills/review-api/SKILL.md`:
 
 ```markdown
 ---
 name: review-api
-description: Review a proposed API change for compatibility with existing clients.
+description: Check an API change for compatibility with existing clients.
 ---
-Compare the old and new request and response formats. Show one example of each breaking change.
+Compare the old and new request and response formats. Give a concrete example of each breaking change.
 ```
 
-Run `./install.sh codex claude` again. It links each immediate subdirectory of
-`skills/` containing `SKILL.md`, including its scripts and references. Restart
-the client if the skill doesn't appear. Editing a linked skill needs no reinstall.
-Only commit skills you can publish; this repository is public.
+Run `./install.sh codex claude` to link the new CodeAgent skill. The installer links the
+whole skill directory, including scripts and references. Edits to linked files need no
+reinstall. Restart the client if it hasn't picked up a new skill.
 
-For another role, add `agents/<Name>/` with `AGENTS.md`, `CLAUDE.md` and
-`skills/`. Use `ln -s AGENTS.md CLAUDE.md` inside that folder to share instructions.
-Pass the folder name to `--profile`.
+To create a profile, add `agents/<Profile>/` with `AGENTS.md`, `CLAUDE.md` and `skills/`.
+The two instruction files can share content via a symlink. Pass the directory name to `--profile`.
 
-Each client has one global instructions file. To replace it, preview with
-`./install.sh --dry-run --backup --profile ProductDesignAgent claude`, then
-remove `--dry-run` if the plan is right. Previously installed skills remain
-available. Use separate homes or VMs if roles need isolated skill sets.
+## Updating and testing
 
-## Local settings and updates
+For a Git checkout, run `git pull --ff-only` to update linked files. Rerun the install
+command for your components to create any new links. Copied files are not synchronized.
 
-- **Zsh:** native Git, duration and ZMX prompt. Set `UFO_ICON=🪁` in `~/.zshrc.local` to replace 🛸. For an existing idle ZMX shell, check `jobs` first, then run `exec /bin/zsh -l` if no jobs are running or stopped. Reattaching alone doesn't reload Zsh.
-- **Git:** the XDG config includes shared defaults. Keep identity and credentials in `~/.gitconfig`. If you already have `~/.config/git/config`, merge [git/include](git/include) into it instead of replacing it.
-- **Vim:** put machine-specific settings in `~/.vimrc.local`.
-- **Zed:** `./install.sh zed` copies only missing settings and keybindings. Zed can save private SSH hosts and paths, so these files aren't linked back into Git.
-
-For a Git checkout, review changes and run `git pull --ff-only`. Linked files
-update immediately; rerun the relevant install command to pick up new links.
-Run `sh tests/smoke.sh` to check the bootstrap, profiles and available tools in disposable homes.
+Run `sh tests/smoke.sh` to test installation, conflict handling, agent profiles and the
+available tools in temporary home directories.
