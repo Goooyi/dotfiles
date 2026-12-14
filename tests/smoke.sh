@@ -35,11 +35,27 @@ for f in .zshrc .vimrc config/zsh/prompt.zsh config/git/dotfiles; do
 done
 [ ! -e .codex ] || fail 'installed Codex by default'
 [ ! -e .claude ] || fail 'installed Claude by default'
+[ ! -e config/zed ] || fail 'installed Zed by default'
+install_files zed
+for file in settings.json keymap.json; do
+  [ ! -L "config/zed/$file" ] || fail 'Zed could write private settings into Git'
+  cmp "config/zed/$file" "$repo/zed/$file"
+done
+printf 'local changes\n' > config/zed/settings.json
+install_files zed
+grep -qx 'local changes' config/zed/settings.json || fail 'overwrote Zed settings'
+
+if install_files --profile Missing codex 2>/dev/null; then fail 'unknown profile'; fi
+if install_files --profile ../agents/CodeAgent codex 2>/dev/null; then fail 'profile traversal'; fi
+if install_files --profile CodeAgent 2>/dev/null; then fail 'missing client'; fi
 mkdir -p .claude/skills/mine
 install_files codex claude
 cmp .codex/AGENTS.md "$repo/agents/CodeAgent/AGENTS.md"
 cmp .claude/CLAUDE.md "$repo/agents/CodeAgent/CLAUDE.md"
 [ -d .claude/skills/mine ] || fail 'overwrote existing skills'
+[ ! -e .agents/skills/product-design-review ] || fail 'mixed profiles'
+if install_files --profile ProductDesignAgent claude 2>/dev/null; then fail 'replaced active instructions'; fi
+[ ! -e .claude/skills/product-design-review ] || fail 'partially changed profile'
 
 # Test a new skill without touching the checkout or a real agent directory.
 fixture=$work/fixture

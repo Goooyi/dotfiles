@@ -1,0 +1,37 @@
+{
+  "base_keymap": "VSCode",
+  "theme": "One Dark",
+  "buffer_font_size": 15,
+  "vim_mode": true,
+  "vim": { "use_system_clipboard": "on_yank" },
+  "format_on_save": "off",
+  "hard_tabs": false,
+  "features": { "edit_prediction_provider": "none" },
+  "copilot": { "disabled_globs": [".env"] },
+  "telemetry": { "diagnostics": false, "metrics": false },
+  "outline_panel": { "dock": "left" },
+  "collaboration_panel": { "dock": "left" },
+  "git_panel": { "dock": "left" },
+  "agent": { "dock": "right", "favorite_models": [], "model_parameters": [] },
+  "terminal": { "dock": "bottom", "toolbar": { "title": false } },
+  "tab_bar": { "show": false, "show_nav_history_buttons": false },
+  "toolbar": {
+    "breadcrumbs": false,
+    "quick_actions": false,
+    "selections_menu": true
+  },
+  "inlay_hints": {
+    "enabled": true,
+    "show_type_hints": true,
+    "show_parameter_hints": true,
+    "show_other_hints": true
+  },
+  "project_panel": {
+    "dock": "right",
+    "default_width": 240,
+    "file_icons": true,
+    "folder_icons": true,
+    "git_status": true,
+    "indent_size": 20
+  }
+}

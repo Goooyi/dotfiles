@@ -25,7 +25,7 @@ rm "$HOME/dotfiles"
 
 # Real tar extraction; the only download available is a local fixture.
 tar -czf "$work/source.tar.gz" src
-for cmd in sh mktemp tar gzip mkdir rmdir mv rm dirname ln readlink grep cat; do
+for cmd in sh mktemp tar gzip mkdir rmdir mv rm dirname ln readlink grep cat cmp; do
   ln -s "$(command -v "$cmd")" "bin/$cmd"
 done
 cat > bin/curl <<'SH'
@@ -41,12 +41,16 @@ pin=0123456789abcdef0123456789abcdef01234567
 (
   PATH=$work/bin
   if (ARCHIVE=/dev/null run vim) 2>/dev/null; then fail 'accepted a broken archive'; fi
-  run --dry-run codex claude
+  run --dry-run --profile ProductDesignAgent codex claude
   rmdir "$HOME" || fail 'failed download or preview left files behind'
   mkdir "$HOME"
-  run codex claude
-  [ -f "$HOME/.codex/AGENTS.md" ] || fail 'Codex not linked'
-  [ -f "$HOME/.claude/CLAUDE.md" ] || fail 'Claude symlink lost in archive'
+  run --profile ProductDesignAgent codex claude
+  for file in .codex/AGENTS.md .claude/CLAUDE.md; do
+    cmp "$HOME/$file" src/agents/ProductDesignAgent/AGENTS.md || fail "wrong instructions: $file"
+  done
+  for client in .agents .claude; do
+    [ -f "$HOME/$client/skills/product-design-review/SKILL.md" ] || fail "missing $client skill"
+  done
   [ ! -e "$HOME/.vimrc" ] || fail 'ignored component selection'
   (ARCHIVE=/dev/null run vim)
   [ -f "$HOME/.vimrc" ] || fail 'could not reuse snapshot offline'

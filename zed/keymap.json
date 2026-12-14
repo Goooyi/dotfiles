@@ -1,0 +1,24 @@
+[
+  {
+    "bindings": {
+      "ctrl-`": "workspace::ToggleBottomDock",
+      "cmd-t": "workspace::ToggleBottomDock",
+      "cmd-k cmd-e": "project_panel::ToggleFocus",
+      "ctrl-cmd-s": "workspace::ToggleRightDock"
+    }
+  },
+  {
+    "context": "Workspace",
+    "bindings": {}
+  },
+  {
+    "context": "ProjectPanel",
+    "bindings": {}
+  },
+  {
+    "context": "Workspace",
+    "bindings": {
+      "ctrl-cmd-shift-s": "workspace::ToggleLeftDock"
+    }
+  }
+]
